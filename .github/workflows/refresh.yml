@@ -1,0 +1,39 @@
+name: Refresh public RSS feeds
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 3,15 * * *'
+permissions:
+  contents: write
+concurrency: rss-refresh
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node build.mjs
+        id: update
+        continue-on-error: true
+      - name: Check XML before updating feeds
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          for path in pathlib.Path('public').glob('*.xml'):
+              items = ET.parse(path).findall('./channel/item')
+              assert items and all(i.findtext('link').startswith('https://' + path.stem + '/') for i in items)
+          PY
+      - name: Publish changed feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add public/*.xml
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Update RSS articles'
+            gh auth setup-git
+            git push origin HEAD:main
+          fi
+      - if: steps.update.outcome == 'failure'
+        run: exit 1
