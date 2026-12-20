@@ -6,7 +6,15 @@ const xml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&g
 async function read(url,host){
   for(let i=0;i<5;i++){
     if(url.protocol!=='https:'||url.host.replace(/^www\./,'')!==host||url.username||url.password)throw Error('Unexpected origin')
-    const r=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(12000)})
+    let r
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        r=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(20000)})
+        if(r.status<500||attempt===2)break
+        await r.body?.cancel()
+      }catch(err){if(attempt===2)throw Error(url.href+' '+(err.cause?.code||err.message))}
+      await new Promise(resolve=>setTimeout(resolve,1500*(attempt+1)))
+    }
     if(r.status>=300&&r.status<400&&r.headers.has('location')){url=new URL(r.headers.get('location'),url);continue}
     if(!r.ok||!r.headers.get('content-type')?.includes('html'))throw Error(url+' '+r.status)
     return [url,await r.text()]
@@ -46,4 +54,7 @@ async function build(source,i){
   console.log(name,items.size)
 }
 await mkdir('public',{recursive:true})
-for(const r of await Promise.allSettled(sources.map(build)))if(r.status==='rejected'){console.error(r.reason);process.exitCode=1}
+for(let start=0;start<sources.length;start+=4){
+  const results=await Promise.allSettled(sources.slice(start,start+4).map((s,j)=>build(s,start+j)))
+  for(const r of results)if(r.status==='rejected'){console.error(r.reason);process.exitCode=1}
+}
