@@ -13,17 +13,20 @@ async function read(url,host){
   }
   throw Error('Redirect limit')
 }
+sources.push('swiggywala.com/blog.php','forskcodingschool.com/blog/','swiggywala.com/blog.php','grootsoftware.com/blog.html')
+names.push('Swiggy Wala','Internship projects from Forsk Coding School','Jaipur travel from Swiggy Wala','Cloud articles from Groot Software')
+const topics={9:['internship-projects',/internship/i],10:['jaipur-travel',/jaipur/i],11:['cloud-articles',/cloud/i]}
 async function build(source,i){
   const host=source.split('/')[0],name=names[i]
   const [index,html]=await read(new URL('https://'+source),host)
   const urls=new Set(),items=new Map()
   for(const match of html.matchAll(/<a\b[^>]*?\bhref=["']([^"']+)["']/gi)){
     const u=new URL(match[1],index.origin)
-    if(u.hostname!==host||u.hash)continue
+    if(u.hostname!==host||u.hash||(topics[i]&&!topics[i][1].test(u.pathname)))continue
     if(/^\/blog\/[a-z0-9-]{9,}(?:\.html|\.php|\/)?$/i.test(u.pathname)&&!/learning-guides|page-|category|index\.php/.test(u.pathname)
       || i===3&&/^\/blogs\/post\?slug=[a-z0-9-]+$/.test(u.pathname+u.search)
       || i===5&&/^\/blog-[\w-]+\.html$/.test(u.pathname)
-      || [0,7].includes(i)&&/^\/(?:unlocking-|harnessing-|seamless-|insider-|why-full-stack-|full-stack-developer-course-in-jaipur\/)/.test(u.pathname))urls.add(u.href)
+      || [0,7,11].includes(i)&&/^\/(?:google-cloud-.*guide|unlocking-|harnessing-|seamless-|insider-|why-full-stack-|full-stack-developer-course-in-jaipur\/)/.test(u.pathname))urls.add(u.href)
   }
   for(const url of [...urls].slice(0,14)){
     try{
@@ -37,7 +40,7 @@ async function build(source,i){
     }catch(e){console.warn(url,e.message)}
   }
   if(!items.size)throw Error(host+' has no verified articles')
-  const file='public/'+host+'.xml'
+  const file='public/'+(topics[i]?.[0]||host)+'.xml'
   await writeFile(file+'.tmp','<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>'+name+' Blog</title><link>'+xml(index.href)+'</link><description>Articles from '+name+'</description>\n'+[...items.values()].join('\n')+'\n</channel></rss>\n')
   await rename(file+'.tmp',file)
   console.log(name,items.size)

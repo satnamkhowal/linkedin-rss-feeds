@@ -23,7 +23,8 @@ jobs:
           import pathlib, xml.etree.ElementTree as ET
           for path in pathlib.Path('public').glob('*.xml'):
               items = ET.parse(path).findall('./channel/item')
-              assert items and all(i.findtext('link').startswith('https://' + path.stem + '/') for i in items)
+              host = {'cloud-articles':'grootsoftware.com','internship-projects':'forskcodingschool.com','jaipur-travel':'swiggywala.com'}.get(path.stem,path.stem)
+              assert items and all(i.findtext('link').startswith('https://' + host + '/') for i in items)
           PY
       - name: Publish changed feeds
         env:
